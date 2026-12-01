@@ -1,6 +1,7 @@
 package com.example.proyecto_dsy1105.viewmodel
 
 import android.app.Application
+import android.util.Log
 import android.util.Patterns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -8,6 +9,9 @@ import com.example.proyecto_dsy1105.model.Usuario
 import com.example.proyecto_dsy1105.repository.ResultadoRegistro
 import com.example.proyecto_dsy1105.repository.UsuarioRepository
 import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownServiceException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -145,9 +149,7 @@ class AuthViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
-                _uiState.value = AuthUiState(
-                    mensaje = "No se pudo conectar con el servicio de usuarios. Revisa que Docker esté iniciado."
-                )
+                informarErrorDeConexion(e)
             } catch (e: Exception) {
                 _uiState.value = AuthUiState(
                     mensaje = "Ocurrió un error al registrar la cuenta."
@@ -191,15 +193,35 @@ class AuthViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
-                _uiState.value = AuthUiState(
-                    mensaje = "No se pudo conectar con el servicio de usuarios. Revisa que Docker esté iniciado."
-                )
+                informarErrorDeConexion(e)
             } catch (e: Exception) {
                 _uiState.value = AuthUiState(
                     mensaje = "No se pudo iniciar sesión."
                 )
             }
         }
+    }
+
+    fun informarPermisoRedDenegado() {
+        _uiState.value = AuthUiState(
+            mensaje = "En los ajustes de esta aplicación, abre Permisos y permite el acceso a dispositivos cercanos."
+        )
+    }
+
+    private fun informarErrorDeConexion(error: IOException) {
+        // Registrar solo el tipo de error evita incluir datos del formulario.
+        Log.w("CORPALIV-Usuarios", "Error de red en ms-usuarios (8081): ${error.javaClass.simpleName}")
+        val mensaje = when {
+            error is UnknownServiceException && error.message.orEmpty().contains("cleartext", ignoreCase = true) ->
+                "Android bloqueó la conexión HTTP. Para la prueba local, ejecuta la variante debug."
+            error is SocketTimeoutException ->
+                "El servicio de usuarios tardó en responder. Consulta en Postman si el usuario se guardó."
+            error is ConnectException ->
+                "No se pudo abrir la conexión al puerto 8081 desde este dispositivo."
+            else ->
+                "Se interrumpió la comunicación con el servicio de usuarios (8081)."
+        }
+        _uiState.value = AuthUiState(mensaje = mensaje)
     }
 
     fun limpiarMensaje() {

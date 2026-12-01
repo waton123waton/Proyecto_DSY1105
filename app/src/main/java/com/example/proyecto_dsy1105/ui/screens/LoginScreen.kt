@@ -151,7 +151,7 @@ fun LoginScreen(
                 }
 
                 Button(
-                    onClick = {
+                    onClick = accionConRedLocal(authViewModel::informarPermisoRedDenegado) {
                         authViewModel.iniciarSesion(
                             correo = correo,
                             contrasena = contrasena

@@ -156,7 +156,7 @@ fun RegistroUsuarioScreen(
                 }
 
                 Button(
-                    onClick = {
+                    onClick = accionConRedLocal(authViewModel::informarPermisoRedDenegado) {
                         authViewModel.registrar(
                             nombre = nombre,
                             rut = rut,
