@@ -1,0 +1,58 @@
+services:
+  ms-usuarios:
+    build:
+      context: ./backend/ms-usuarios
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:8081:8081"
+    environment:
+      SERVER_ADDRESS: "0.0.0.0"
+      SERVER_PORT: "8081"
+      SPRING_DATASOURCE_URL: "jdbc:h2:file:/app/data/usuarios_data;DB_CLOSE_ON_EXIT=FALSE"
+    volumes:
+      - usuarios_data:/app/data
+
+  ms-catalogo:
+    build:
+      context: ./backend/ms-catalogo
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:8082:8082"
+    environment:
+      SERVER_ADDRESS: "0.0.0.0"
+      SERVER_PORT: "8082"
+      SPRING_DATASOURCE_URL: "jdbc:h2:file:/app/data/catalogo_data;DB_CLOSE_ON_EXIT=FALSE"
+    volumes:
+      - catalogo_data:/app/data
+
+  ms-programas:
+    build:
+      context: ./backend/ms-programas
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:8083:8083"
+    environment:
+      SERVER_ADDRESS: "0.0.0.0"
+      SERVER_PORT: "8083"
+      SPRING_DATASOURCE_URL: "jdbc:h2:file:/app/data/programas_data;DB_CLOSE_ON_EXIT=FALSE"
+    volumes:
+      - programas_data:/app/data
+
+  ms-impacto:
+    build:
+      context: ./backend/ms-impacto
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:8084:8084"
+    environment:
+      SERVER_ADDRESS: "0.0.0.0"
+      SERVER_PORT: "8084"
+      SPRING_DATASOURCE_URL: "jdbc:h2:file:/app/data/impacto_data;DB_CLOSE_ON_EXIT=FALSE"
+    volumes:
+      - impacto_data:/app/data
+
+volumes:
+  usuarios_data:
+  catalogo_data:
+  programas_data:
+  impacto_data:

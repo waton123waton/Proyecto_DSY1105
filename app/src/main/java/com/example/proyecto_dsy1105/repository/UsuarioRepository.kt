@@ -2,312 +2,78 @@ package com.example.proyecto_dsy1105.repository
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
-import android.util.Base64
 import com.example.proyecto_dsy1105.model.RolUsuario
 import com.example.proyecto_dsy1105.model.Usuario
-import org.json.JSONArray
+import com.example.proyecto_dsy1105.network.ClienteUsuarios
+import com.example.proyecto_dsy1105.network.CredencialesApi
+import com.example.proyecto_dsy1105.network.RegistroUsuarioApi
+import com.example.proyecto_dsy1105.network.ServicioUsuariosApi
 import org.json.JSONObject
-import java.security.MessageDigest
-import java.security.SecureRandom
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.PBEKeySpec
+import retrofit2.HttpException
 
 enum class ResultadoRegistro {
-    EXITO,
-    RUT_EXISTENTE,
-    CORREO_EXISTENTE,
-    ERROR_GUARDADO
+    EXITO, RUT_EXISTENTE, CORREO_EXISTENTE, ERROR_GUARDADO
 }
 
 class UsuarioRepository(
-    private val context: Context
+    context: Context,
+    private val servicio: ServicioUsuariosApi = ClienteUsuarios.servicio
 ) {
-
-    private val preferencias = context.applicationContext
-        .getSharedPreferences(
-            "usuarios_corpaliv",
-            Context.MODE_PRIVATE
-        )
-
-    private val claveUsuarios = "usuarios"
-
-    private fun normalizarCorreo(correo: String): String {
-        return correo.trim().lowercase()
+    private val app = context.applicationContext
+    private val esDebug = (app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    private val administradoresDePrueba by lazy {
+        app.getSharedPreferences("administradores_prueba", Context.MODE_PRIVATE)
     }
 
-    private fun normalizarRut(rut: String): String {
-        return rut.uppercase()
-            .replace(".", "")
-            .replace("-", "")
-            .replace(" ", "")
-    }
-
-    private fun obtenerUsuarios(): List<Usuario> {
-        val datos = preferencias.getString(
-            claveUsuarios,
-            "[]"
-        ) ?: "[]"
-
-        val lista = mutableListOf<Usuario>()
-
-        try {
-            val arreglo = JSONArray(datos)
-
-            for (i in 0 until arreglo.length()) {
-                val objeto = arreglo.getJSONObject(i)
-
-                val rolGuardado = objeto.optString(
-                    "rol",
-                    RolUsuario.USUARIO.name
-                )
-
-                val rol = RolUsuario.entries.find {
-                    it.name == rolGuardado
-                } ?: RolUsuario.USUARIO
-
-                lista.add(
-                    Usuario(
-                        id = objeto.getLong("id"),
-                        nombre = objeto.getString("nombre"),
-                        rut = objeto.getString("rut"),
-                        correo = objeto.getString("correo"),
-                        passwordHash = objeto.getString(
-                            "passwordHash"
-                        ),
-                        passwordSalt = objeto.getString(
-                            "passwordSalt"
-                        ),
-                        rol = rol
-                    )
-                )
-            }
-        } catch (e: Exception) {
-            throw IllegalStateException(
-                "No se pudieron recuperar los usuarios.",
-                e
-            )
-        }
-
-        return lista
-    }
-
-    private fun guardarUsuarios(
-        usuarios: List<Usuario>
-    ): Boolean {
-        val arreglo = JSONArray()
-
-        usuarios.forEach { usuario ->
-            val objeto = JSONObject().apply {
-                put("id", usuario.id)
-                put("nombre", usuario.nombre)
-                put("rut", usuario.rut)
-                put("correo", usuario.correo)
-                put("passwordHash", usuario.passwordHash)
-                put("passwordSalt", usuario.passwordSalt)
-                put("rol", usuario.rol.name)
-            }
-
-            arreglo.put(objeto)
-        }
-
-        return preferencias.edit()
-            .putString(
-                claveUsuarios,
-                arreglo.toString()
-            )
-            .commit()
-    }
-
-    fun existeRut(rut: String): Boolean {
-        val rutNormalizado = normalizarRut(rut)
-
-        return obtenerUsuarios().any {
-            it.rut == rutNormalizado
-        }
-    }
-
-    fun existeCorreo(correo: String): Boolean {
-        val correoNormalizado = normalizarCorreo(correo)
-
-        return obtenerUsuarios().any {
-            it.correo == correoNormalizado
-        }
-    }
-
-    private fun crearSalt(): String {
-        val bytes = ByteArray(16)
-
-        SecureRandom().nextBytes(bytes)
-
-        return Base64.encodeToString(
-            bytes,
-            Base64.NO_WRAP
-        )
-    }
-
-    private fun crearHash(
-        contrasena: String,
-        salt: String
-    ): String {
-        val saltBytes = Base64.decode(
-            salt,
-            Base64.NO_WRAP
-        )
-
-        val especificacion = PBEKeySpec(
-            contrasena.toCharArray(),
-            saltBytes,
-            120000,
-            256
-        )
-
-        return try {
-            val resultado = SecretKeyFactory.getInstance(
-                "PBKDF2WithHmacSHA256"
-            ).generateSecret(
-                especificacion
-            ).encoded
-
-            Base64.encodeToString(
-                resultado,
-                Base64.NO_WRAP
-            )
-        } finally {
-            especificacion.clearPassword()
-        }
-    }
-
-    @Synchronized
     fun registrarUsuario(
         nombre: String,
         rut: String,
         correo: String,
         contrasena: String
     ): ResultadoRegistro {
-        val usuarios = obtenerUsuarios().toMutableList()
+        val datos = RegistroUsuarioApi(nombre.trim(), rut.trim(), correo.trim().lowercase(), contrasena)
+        val respuesta = servicio.registrar(datos).execute()
+        if (respuesta.code() == 201 && respuesta.body() != null) return ResultadoRegistro.EXITO
 
-        val rutNormalizado = normalizarRut(rut)
-        val correoNormalizado = normalizarCorreo(correo)
-
-        if (
-            usuarios.any {
-                it.rut == rutNormalizado
+        val error = respuesta.errorBody()?.use { it.string() }.orEmpty()
+        if (respuesta.code() == 409) {
+            val codigo = if (error.isBlank()) "" else JSONObject(error).optString("codigo")
+            return when (codigo) {
+                "RUT_EXISTENTE" -> ResultadoRegistro.RUT_EXISTENTE
+                // La primera versión del servicio devolvía 409 solo para el correo.
+                "", "CORREO_EXISTENTE" -> ResultadoRegistro.CORREO_EXISTENTE
+                else -> ResultadoRegistro.ERROR_GUARDADO
             }
-        ) {
-            return ResultadoRegistro.RUT_EXISTENTE
         }
-
-        if (
-            usuarios.any {
-                it.correo == correoNormalizado
-            }
-        ) {
-            return ResultadoRegistro.CORREO_EXISTENTE
-        }
-
-        val salt = crearSalt()
-
-        val nuevoUsuario = Usuario(
-            id = (
-                    usuarios.maxOfOrNull {
-                        it.id
-                    } ?: 0L
-                    ) + 1L,
-            nombre = nombre.trim(),
-            rut = rutNormalizado,
-            correo = correoNormalizado,
-            passwordHash = crearHash(
-                contrasena,
-                salt
-            ),
-            passwordSalt = salt,
-            rol = RolUsuario.USUARIO
-        )
-
-        usuarios.add(nuevoUsuario)
-
-        val guardado = guardarUsuarios(usuarios)
-
-        return if (guardado) {
-            ResultadoRegistro.EXITO
-        } else {
-            ResultadoRegistro.ERROR_GUARDADO
-        }
+        return ResultadoRegistro.ERROR_GUARDADO
     }
 
-    fun iniciarSesion(
-        correo: String,
-        contrasena: String
-    ): Usuario? {
-        val usuario = obtenerUsuarios().find {
-            it.correo == normalizarCorreo(correo)
-        } ?: return null
+    fun iniciarSesion(correo: String, contrasena: String): Usuario? {
+        val datos = CredencialesApi(correo.trim().lowercase(), contrasena)
+        val respuesta = servicio.iniciarSesion(datos).execute()
+        if (respuesta.code() == 401) {
+            respuesta.errorBody()?.close()
+            return null
+        }
+        if (!respuesta.isSuccessful) {
+            respuesta.errorBody()?.close()
+            throw HttpException(respuesta)
+        }
 
-        val hashIngresado = Base64.decode(
-            crearHash(
-                contrasena,
-                usuario.passwordSalt
-            ),
-            Base64.NO_WRAP
-        )
-
-        val hashGuardado = Base64.decode(
-            usuario.passwordHash,
-            Base64.NO_WRAP
-        )
-
-        return if (
-            MessageDigest.isEqual(
-                hashIngresado,
-                hashGuardado
-            )
-        ) {
+        val cuenta = requireNotNull(respuesta.body()) { "Respuesta de usuario vacía" }
+        val usuario = Usuario(id = cuenta.id, nombre = cuenta.nombre, rut = cuenta.rut, correo = cuenta.correo)
+        return if (esDebug && administradoresDePrueba.getBoolean(claveAdministrador(usuario), false)) {
+            usuario.copy(rol = RolUsuario.ADMINISTRADOR)
+        } else {
             usuario
-        } else {
-            null
         }
     }
 
-    @Synchronized
-    fun habilitarAdministradorDePrueba(
-        correo: String,
-        contrasena: String
-    ): Boolean {
-        val esDebug = (
-                context.applicationInfo.flags and
-                        ApplicationInfo.FLAG_DEBUGGABLE
-                ) != 0
-
-        if (!esDebug) {
-            return false
-        }
-
-        val usuario = iniciarSesion(
-            correo = correo,
-            contrasena = contrasena
-        ) ?: return false
-
-        val usuarios = obtenerUsuarios().toMutableList()
-
-        val indice = usuarios.indexOfFirst {
-            it.id == usuario.id
-        }
-
-        if (indice == -1) {
-            return false
-        }
-
-        if (
-            usuarios[indice].rol ==
-            RolUsuario.ADMINISTRADOR
-        ) {
-            return true
-        }
-
-        usuarios[indice] = usuarios[indice].copy(
-            rol = RolUsuario.ADMINISTRADOR
-        )
-
-        return guardarUsuarios(usuarios)
+    fun habilitarAdministradorDePrueba(correo: String, contrasena: String): Boolean {
+        if (!esDebug) return false
+        val usuario = iniciarSesion(correo, contrasena) ?: return false
+        return administradoresDePrueba.edit().putBoolean(claveAdministrador(usuario), true).commit()
     }
+
+    private fun claveAdministrador(usuario: Usuario) = "${usuario.id}:${usuario.correo}"
 }

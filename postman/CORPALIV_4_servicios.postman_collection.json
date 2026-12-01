@@ -1,0 +1,472 @@
+{
+  "info": {
+    "name": "CORPALIV · Cuatro microservicios",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Usuarios (8081)",
+      "item": [
+        {
+          "name": "1. Crear usuario",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "http://127.0.0.1:8081/api/usuarios/registro",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Ana Demo\",\n  \"rut\": \"{{rutDemo}}\",\n  \"correo\": \"{{correoDemo}}\",\n  \"password\": \"SoloDemo1234\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const n = String(Math.floor(10000000 + Math.random()*89999999));",
+                  "const suma = [...n].reverse().reduce((s,d,i) => s + Number(d)*(i%6+2),0);",
+                  "pm.collectionVariables.set(\"rutDemo\", n+\"-\"+\"0123456789K\"[(11-suma%11)%11]);",
+                  "pm.collectionVariables.set(\"correoDemo\",\"demo.\"+n+\".\"+Date.now()+\"@example.test\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Devuelve el ID creado\", () => pm.expect(pm.response.json().id).to.be.a(\"number\"));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"usuarioId\",pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Consultar el registro creado",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://127.0.0.1:8081/api/usuarios/{{usuarioId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Coincide el ID\", () => pm.expect(pm.response.json().id).to.equal(Number(pm.collectionVariables.get(\"usuarioId\"))));",
+                  "pm.test(\"Coincide el dato guardado\", () => pm.expect(pm.response.json().correo).to.equal(pm.collectionVariables.get(\"correoDemo\")));",
+                  "pm.test(\"Protege la clave\", () => pm.expect(pm.response.json()).not.to.have.property(\"password\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Listar todos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://127.0.0.1:8081/api/usuarios"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Incluye el registro creado\", () => pm.expect(pm.response.json().some(x => x.id === Number(pm.collectionVariables.get(\"usuarioId\")))).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Probar login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "http://127.0.0.1:8081/api/usuarios/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo\": \"{{correoDemo}}\",\n  \"password\": \"SoloDemo1234\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Mismo usuario\", () => pm.expect(pm.response.json().correo).to.equal(pm.collectionVariables.get(\"correoDemo\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ver usuarios registrados desde Android",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://127.0.0.1:8081/api/usuarios"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Lista disponible\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Cuentas sin contraseña\", () => {",
+                  "    const cuentas = pm.response.json();",
+                  "    pm.expect(cuentas).to.be.an(\"array\");",
+                  "    cuentas.forEach(c => pm.expect(c).not.to.have.property(\"password\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Catálogo (8082)",
+      "item": [
+        {
+          "name": "1. Crear producto",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "http://127.0.0.1:8082/api/productos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Libreta de prueba\",\n  \"categoria\": \"Papelería\",\n  \"descripcion\": \"Prueba Postman\",\n  \"precio\": 4500,\n  \"stock\": 5\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Devuelve el ID creado\", () => pm.expect(pm.response.json().id).to.be.a(\"number\"));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"productoId\",pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Consultar el registro creado",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://127.0.0.1:8082/api/productos/{{productoId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Coincide el ID\", () => pm.expect(pm.response.json().id).to.equal(Number(pm.collectionVariables.get(\"productoId\"))));",
+                  "pm.test(\"Coincide el dato guardado\", () => pm.expect(pm.response.json().nombre).to.equal(\"Libreta de prueba\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Listar todos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://127.0.0.1:8082/api/productos"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Incluye el registro creado\", () => pm.expect(pm.response.json().some(x => x.id === Number(pm.collectionVariables.get(\"productoId\")))).to.be.true);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Programas (8083)",
+      "item": [
+        {
+          "name": "1. Crear programa",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "http://127.0.0.1:8083/api/programas",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"titulo\": \"Taller de prueba\",\n  \"modalidad\": \"Presencial\",\n  \"descripcion\": \"Prueba Postman\",\n  \"cupos\": 10,\n  \"activo\": true\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Devuelve el ID creado\", () => pm.expect(pm.response.json().id).to.be.a(\"number\"));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"programaId\",pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Consultar el registro creado",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://127.0.0.1:8083/api/programas/{{programaId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Coincide el ID\", () => pm.expect(pm.response.json().id).to.equal(Number(pm.collectionVariables.get(\"programaId\"))));",
+                  "pm.test(\"Coincide el dato guardado\", () => pm.expect(pm.response.json().titulo).to.equal(\"Taller de prueba\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Listar todos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://127.0.0.1:8083/api/programas"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Incluye el registro creado\", () => pm.expect(pm.response.json().some(x => x.id === Number(pm.collectionVariables.get(\"programaId\")))).to.be.true);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Impacto (8084)",
+      "item": [
+        {
+          "name": "1. Crear indicador de prueba",
+          "request": {
+            "method": "POST",
+            "url": "http://127.0.0.1:8084/api/indicadores",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Personas beneficiadas (demo)\",\n  \"anio\": 2026,\n  \"cantidad\": 25\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset(\"impactoId\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"ID generado\", () => pm.expect(pm.response.json().id).to.be.a(\"number\"));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"impactoId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Consultar por ID",
+          "request": {
+            "method": "GET",
+            "url": "http://127.0.0.1:8084/api/indicadores/{{impactoId}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Cantidad original\", () => pm.expect(pm.response.json().cantidad).to.equal(25));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Listar indicadores",
+          "request": {
+            "method": "GET",
+            "url": "http://127.0.0.1:8084/api/indicadores",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Contiene el registro\", () => pm.expect(pm.response.json().some(x => x.id === Number(pm.collectionVariables.get(\"impactoId\")))).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Actualizar cantidad",
+          "request": {
+            "method": "PUT",
+            "url": "http://127.0.0.1:8084/api/indicadores/{{impactoId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Personas beneficiadas (demo)\",\n  \"anio\": 2026,\n  \"cantidad\": 30\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5. Verificar el cambio guardado",
+          "request": {
+            "method": "GET",
+            "url": "http://127.0.0.1:8084/api/indicadores/{{impactoId}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Cantidad actualizada\", () => pm.expect(pm.response.json().cantidad).to.equal(30));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6. Eliminar el registro de prueba",
+          "request": {
+            "method": "DELETE",
+            "url": "http://127.0.0.1:8084/api/indicadores/{{impactoId}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7. Confirmar eliminación",
+          "request": {
+            "method": "GET",
+            "url": "http://127.0.0.1:8084/api/indicadores/{{impactoId}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -10,7 +10,5 @@ data class Usuario(
     val nombre: String,
     val rut: String,
     val correo: String,
-    val passwordHash: String,
-    val passwordSalt: String,
     val rol: RolUsuario = RolUsuario.USUARIO
 )

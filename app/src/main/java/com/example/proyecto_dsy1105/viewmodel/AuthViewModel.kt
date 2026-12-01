@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.proyecto_dsy1105.model.Usuario
 import com.example.proyecto_dsy1105.repository.ResultadoRegistro
 import com.example.proyecto_dsy1105.repository.UsuarioRepository
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -140,6 +142,12 @@ class AuthViewModel(
                     registroExitoso = resultado == ResultadoRegistro.EXITO
                 )
 
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                _uiState.value = AuthUiState(
+                    mensaje = "No se pudo conectar con el servicio de usuarios. Revisa que Docker esté iniciado."
+                )
             } catch (e: Exception) {
                 _uiState.value = AuthUiState(
                     mensaje = "Ocurrió un error al registrar la cuenta."
@@ -180,6 +188,12 @@ class AuthViewModel(
                     )
                 }
 
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                _uiState.value = AuthUiState(
+                    mensaje = "No se pudo conectar con el servicio de usuarios. Revisa que Docker esté iniciado."
+                )
             } catch (e: Exception) {
                 _uiState.value = AuthUiState(
                     mensaje = "No se pudo iniciar sesión."
