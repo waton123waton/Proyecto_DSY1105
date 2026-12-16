@@ -1,11 +1,14 @@
 package com.example.proyecto_dsy1105.viewmodel
 
-import android.app.Application
-import android.util.Patterns
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.proyecto_dsy1105.model.SolicitudContacto
+import com.example.proyecto_dsy1105.network.Resultado
+import com.example.proyecto_dsy1105.network.conectar
 import com.example.proyecto_dsy1105.repository.SolicitudContactoRepository
+import com.example.proyecto_dsy1105.validacion.ValidadorCorreo
+import com.example.proyecto_dsy1105.validacion.ValidadorTexto
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,11 +28,9 @@ data class ContactoUiState(
 )
 
 class ContactoViewModel(
-    application: Application
-) : AndroidViewModel(application) {
-
-    private val repository =
-        SolicitudContactoRepository(application)
+    private val repository: SolicitudContactoRepository = SolicitudContactoRepository(),
+    private val io: CoroutineDispatcher = Dispatchers.IO
+) : ViewModel() {
 
     private val _uiState =
         MutableStateFlow(ContactoUiState())
@@ -37,59 +38,21 @@ class ContactoViewModel(
     val uiState: StateFlow<ContactoUiState> =
         _uiState.asStateFlow()
 
-    private fun validarNombre(nombre: String): String {
-        return when {
-            nombre.isBlank() ->
-                "Debes ingresar tu nombre."
+    private val validadorNombre = ValidadorTexto(
+        "Debes ingresar tu nombre.", 3, "El nombre debe tener al menos 3 caracteres.", 150
+    )
+    private val validadorCorreo = ValidadorCorreo()
+    private val validadorTipo = ValidadorTexto(
+        "Selecciona un tipo de colaboración.", 1, "Selecciona un tipo de colaboración."
+    )
+    private val validadorMensaje = ValidadorTexto(
+        "Debes escribir un mensaje.", 10, "El mensaje debe tener al menos 10 caracteres.", 2000
+    )
 
-            nombre.trim().length < 3 ->
-                "El nombre debe tener al menos 3 caracteres."
-
-            else -> ""
-        }
-    }
-
-    private fun validarCorreo(correo: String): String {
-        return when {
-            correo.isBlank() ->
-                "Debes ingresar tu correo."
-
-            !Patterns.EMAIL_ADDRESS.matcher(
-                correo.trim()
-            ).matches() ->
-                "Ingresa un correo electrónico válido."
-
-            else -> ""
-        }
-    }
-
-    private fun validarTipo(
-        tipoColaboracion: String
-    ): String {
-        return when {
-            tipoColaboracion.isBlank() ->
-                "Selecciona un tipo de colaboración."
-
-            tipoColaboracion.equals(
-                "Seleccionar",
-                ignoreCase = true
-            ) ->
-                "Selecciona un tipo de colaboración."
-
-            else -> ""
-        }
-    }
-
-    private fun validarMensaje(mensaje: String): String {
-        return when {
-            mensaje.isBlank() ->
-                "Debes escribir un mensaje."
-
-            mensaje.trim().length < 10 ->
-                "El mensaje debe tener al menos 10 caracteres."
-
-            else -> ""
-        }
+    fun informarPermisoRedDenegado() {
+        _uiState.value = ContactoUiState(
+            mensaje = "En los ajustes de esta aplicación, abre Permisos y permite el acceso a dispositivos cercanos."
+        )
     }
 
     fun limpiarResultado() {
@@ -107,10 +70,10 @@ class ContactoViewModel(
             return
         }
 
-        val errorNombre = validarNombre(nombre)
-        val errorCorreo = validarCorreo(correo)
-        val errorTipo = validarTipo(tipoColaboracion)
-        val errorMensaje = validarMensaje(mensaje)
+        val errorNombre = validadorNombre.validar(nombre)
+        val errorCorreo = validadorCorreo.validar(correo)
+        val errorTipo = validadorTipo.validar(tipoColaboracion)
+        val errorMensaje = validadorMensaje.validar(mensaje)
 
         val tieneErrores =
             errorNombre.isNotEmpty() ||
@@ -146,22 +109,21 @@ class ContactoViewModel(
                 estado = "Pendiente"
             )
 
-            val guardado = withContext(Dispatchers.IO) {
-                repository.guardarSolicitud(solicitud)
+            val resultado = withContext(io) {
+                conectar { repository.guardarSolicitud(solicitud) }
             }
 
-            if (guardado) {
+            _uiState.value = when (resultado) {
+                is Resultado.Error -> ContactoUiState(mensaje = resultado.mensaje)
 
-                _uiState.value = ContactoUiState(
-                    mensaje = "Solicitud enviada correctamente.",
-                    guardadoExitoso = true
-                )
-
-            } else {
-
-                _uiState.value = ContactoUiState(
-                    mensaje = "No se pudo guardar la solicitud."
-                )
+                is Resultado.Exito -> if (resultado.dato) {
+                    ContactoUiState(
+                        mensaje = "Solicitud enviada correctamente.",
+                        guardadoExitoso = true
+                    )
+                } else {
+                    ContactoUiState(mensaje = "No se pudo guardar la solicitud.")
+                }
             }
         }
     }

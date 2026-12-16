@@ -1,12 +1,13 @@
 package com.example.proyecto_dsy1105.viewmodel
 
-import android.app.Application
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.proyecto_dsy1105.model.RolUsuario
 import com.example.proyecto_dsy1105.model.SolicitudContacto
 import com.example.proyecto_dsy1105.model.Usuario
+import com.example.proyecto_dsy1105.network.Resultado
+import com.example.proyecto_dsy1105.network.conectar
 import com.example.proyecto_dsy1105.repository.SolicitudContactoRepository
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,11 +23,9 @@ data class AdminUiState(
 )
 
 class AdminViewModel(
-    application: Application
-) : AndroidViewModel(application) {
-
-    private val repository =
-        SolicitudContactoRepository(application)
+    private val repository: SolicitudContactoRepository = SolicitudContactoRepository(),
+    private val io: CoroutineDispatcher = Dispatchers.IO
+) : ViewModel() {
 
     private val _uiState =
         MutableStateFlow(AdminUiState())
@@ -36,9 +35,9 @@ class AdminViewModel(
 
     fun cargarSolicitudes(usuario: Usuario?) {
 
-        if (usuario?.rol != RolUsuario.ADMINISTRADOR) {
+        if (usuario?.rol?.puedeAtenderSolicitudes != true) {
             _uiState.value = AdminUiState(
-                mensaje = "No tienes permisos de administrador."
+                mensaje = "No tienes permisos para ver las solicitudes."
             )
             return
         }
@@ -50,84 +49,77 @@ class AdminViewModel(
 
         viewModelScope.launch {
 
-            val resultado = withContext(Dispatchers.IO) {
-                runCatching {
-                    repository.obtenerSolicitudes()
-                }
+            val resultado = withContext(io) {
+                conectar { repository.obtenerSolicitudes() }
             }
 
-            _uiState.value = resultado.fold(
-                onSuccess = { solicitudes ->
-                    AdminUiState(
-                        solicitudes = solicitudes,
-                        accesoPermitido = true
-                    )
-                },
-                onFailure = {
-                    AdminUiState(
-                        mensaje = "No se pudieron cargar las solicitudes.",
-                        accesoPermitido = true
-                    )
-                }
-            )
+            _uiState.value = when (resultado) {
+                is Resultado.Exito -> AdminUiState(
+                    solicitudes = resultado.dato,
+                    accesoPermitido = true
+                )
+
+                is Resultado.Error -> AdminUiState(
+                    mensaje = resultado.mensaje,
+                    accesoPermitido = true
+                )
+            }
         }
     }
 
-    fun actualizarEstado(
-        usuario: Usuario?,
-        id: String,
-        nuevoEstado: String
-    ) {
+    fun actualizarEstado(usuario: Usuario?, id: String, nuevoEstado: String) {
+        modificar(
+            permitido = usuario?.rol?.puedeAtenderSolicitudes == true,
+            mensajeExito = "Estado actualizado correctamente.",
+            mensajeError = "No se pudo actualizar la solicitud."
+        ) { repository.actualizarEstado(id, nuevoEstado) }
+    }
 
-        if (usuario?.rol != RolUsuario.ADMINISTRADOR) {
-            _uiState.value = AdminUiState(
+    fun eliminarSolicitud(usuario: Usuario?, id: String) {
+        modificar(
+            permitido = usuario?.rol?.puedeAdministrar == true,
+            mensajeExito = "Solicitud eliminada correctamente.",
+            mensajeError = "No se pudo eliminar la solicitud."
+        ) { repository.eliminarSolicitud(id) }
+    }
+
+    private fun modificar(
+        permitido: Boolean,
+        mensajeExito: String,
+        mensajeError: String,
+        operacion: () -> Boolean
+    ) {
+        if (!permitido) {
+            _uiState.value = _uiState.value.copy(
                 mensaje = "No tienes permisos para realizar esta acción."
             )
             return
         }
 
-        if (_uiState.value.cargando) {
-            return
-        }
+        if (_uiState.value.cargando) return
 
-        _uiState.value = _uiState.value.copy(
-            cargando = true,
-            mensaje = ""
-        )
+        _uiState.value = _uiState.value.copy(cargando = true, mensaje = "")
 
         viewModelScope.launch {
-
-            val resultado = withContext(Dispatchers.IO) {
-                runCatching {
-                    val actualizado = repository.actualizarEstado(
-                        id = id,
-                        nuevoEstado = nuevoEstado
-                    )
-
-                    if (actualizado) {
-                        repository.obtenerSolicitudes()
-                    } else {
-                        null
-                    }
-                }
+            val resultado = withContext(io) {
+                conectar { if (operacion()) repository.obtenerSolicitudes() else null }
             }
 
-            val solicitudes = resultado.getOrNull()
-
-            if (solicitudes != null) {
-
-                _uiState.value = AdminUiState(
-                    solicitudes = solicitudes,
-                    mensaje = "Estado actualizado correctamente.",
-                    accesoPermitido = true
-                )
-
-            } else {
-
-                _uiState.value = _uiState.value.copy(
+            _uiState.value = when (resultado) {
+                is Resultado.Error -> _uiState.value.copy(
                     cargando = false,
-                    mensaje = "No se pudo actualizar la solicitud."
+                    mensaje = resultado.mensaje
                 )
+
+                is Resultado.Exito -> if (resultado.dato != null) {
+                    AdminUiState(
+                        solicitudes = resultado.dato,
+                        mensaje = mensajeExito,
+                        accesoPermitido = true
+                    )
+                } else {
+                    _uiState.value.copy(cargando = false, mensaje = mensajeError)
+                }
             }
         }
     }

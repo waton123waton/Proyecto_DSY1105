@@ -1,7 +1,9 @@
 
 package com.example.proyecto_dsy1105.navigation
 
-import android.content.pm.ApplicationInfo
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.Alignment
+import com.example.proyecto_dsy1105.repository.SesionRepository
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -16,13 +18,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
-import com.example.proyecto_dsy1105.model.RolUsuario
 import com.example.proyecto_dsy1105.ui.screens.*
 import com.example.proyecto_dsy1105.ui.theme.*
 import com.example.proyecto_dsy1105.viewmodel.AuthViewModel
@@ -53,19 +53,24 @@ private val opcionesMenu = listOf(
 @Composable
 fun AppNavigation() {
 
-    val navController = rememberNavController()
     val context = LocalContext.current
-
-    val esDebug = (
-            context.applicationInfo.flags and
-                    ApplicationInfo.FLAG_DEBUGGABLE
-            ) != 0
-
-    val authViewModel: AuthViewModel = viewModel()
+    val authViewModel: AuthViewModel = viewModel { AuthViewModel(SesionRepository(context)) }
     val estadoAuth by authViewModel.uiState.collectAsState()
 
-    val esAdministrador =
-        estadoAuth.usuario?.rol == RolUsuario.ADMINISTRADOR
+    // Espera la sesión guardada antes de decidir qué pantalla corresponde.
+    if (estadoAuth.restaurando) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
+
+    val navController = rememberNavController()
+
+    // Las opciones del menú dependen de los permisos del rol.
+    val rol = estadoAuth.usuario?.rol
+    val puedeAtender = rol?.puedeAtenderSolicitudes == true
+    val puedeAdministrar = rol?.puedeAdministrar == true
 
     val drawerState = rememberDrawerState(
         initialValue = DrawerValue.Closed
@@ -77,7 +82,7 @@ fun AppNavigation() {
     val rutaActual = entradaActual?.destination?.route ?: "inicio"
 
     val mostrarMenus =
-        rutaActual != "login" && rutaActual != "registro"
+        rutaActual !in listOf("login", "registro", "recuperar")
 
     fun navegar(ruta: String) {
 
@@ -85,10 +90,10 @@ fun AppNavigation() {
             ruta == "perfil" && estadoAuth.usuario == null ->
                 "login"
 
-            ruta == "admin" && !esAdministrador ->
+            ruta == "admin" && !puedeAtender ->
                 "inicio"
 
-            ruta == "admin-prueba" && !esDebug ->
+            ruta == "usuarios" && !puedeAdministrar ->
                 "inicio"
 
             else -> ruta
@@ -143,6 +148,14 @@ fun AppNavigation() {
                         style = MaterialTheme.typography.bodyMedium,
                         color = NegroPrincipal
                     )
+
+                    estadoAuth.usuario?.let {
+                        Text(
+                            text = "${it.nombre} · ${it.rol.etiqueta}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = NegroPrincipal
+                        )
+                    }
                 }
 
                 HorizontalDivider()
@@ -177,7 +190,7 @@ fun AppNavigation() {
                         )
                     }
 
-                    if (esAdministrador) {
+                    if (puedeAtender) {
 
                         item {
 
@@ -189,7 +202,7 @@ fun AppNavigation() {
 
                             NavigationDrawerItem(
                                 label = {
-                                    Text("Panel de administración")
+                                    Text("Solicitudes recibidas")
                                 },
                                 selected = rutaActual == "admin",
                                 onClick = {
@@ -201,7 +214,7 @@ fun AppNavigation() {
                                 icon = {
                                     Icon(
                                         imageVector =
-                                            Icons.Default.AdminPanelSettings,
+                                            Icons.Default.Assignment,
                                         contentDescription = null
                                     )
                                 },
@@ -210,7 +223,7 @@ fun AppNavigation() {
                         }
                     }
 
-                    if (esDebug) {
+                    if (puedeAdministrar) {
 
                         item {
 
@@ -222,18 +235,18 @@ fun AppNavigation() {
 
                             NavigationDrawerItem(
                                 label = {
-                                    Text("Administrador de prueba")
+                                    Text("Usuarios y roles")
                                 },
-                                selected = rutaActual == "admin-prueba",
+                                selected = rutaActual == "usuarios",
                                 onClick = {
                                     scope.launch {
                                         drawerState.close()
-                                        navegar("admin-prueba")
+                                        navegar("usuarios")
                                     }
                                 },
                                 icon = {
                                     Icon(
-                                        imageVector = Icons.Default.Build,
+                                        imageVector = Icons.Default.AdminPanelSettings,
                                         contentDescription = null
                                     )
                                 },
@@ -509,6 +522,7 @@ fun AppNavigation() {
 
                 composable("programas") {
                     ProgramasScreen(
+                        rol = rol,
                         volver = {
                             navController.popBackStack()
                         },
@@ -520,6 +534,7 @@ fun AppNavigation() {
 
                 composable("catalogo") {
                     CatalogoScreen(
+                        rol = rol,
                         volver = {
                             navController.popBackStack()
                         },
@@ -531,6 +546,7 @@ fun AppNavigation() {
 
                 composable("impacto") {
                     ImpactoScreen(
+                        rol = rol,
                         volver = {
                             navController.popBackStack()
                         },
@@ -568,6 +584,9 @@ fun AppNavigation() {
                         irRegistro = {
                             navController.navigate("registro")
                         },
+                        irRecuperar = {
+                            navController.navigate("recuperar")
+                        },
                         irPerfil = {
                             navController.navigate("perfil") {
                                 popUpTo("login") {
@@ -595,14 +614,45 @@ fun AppNavigation() {
                     )
                 }
 
+                composable("recuperar") {
+                    RecuperarContrasenaScreen(
+                        authViewModel = authViewModel,
+                        volver = {
+                            navController.popBackStack()
+                        },
+                        irLogin = {
+                            navController.popBackStack("login", inclusive = false)
+                        }
+                    )
+                }
+
+                composable("editar-perfil") {
+                    estadoAuth.usuario?.let { usuario ->
+                        EditarPerfilScreen(
+                            usuario = usuario,
+                            authViewModel = authViewModel,
+                            volver = {
+                                navController.popBackStack("perfil", inclusive = false)
+                            }
+                        )
+                    }
+                }
+
                 composable("perfil") {
 
                     val usuario = estadoAuth.usuario
 
                     if (usuario != null) {
                         PerfilScreen(
+                            idUsuario = usuario.id,
                             nombreUsuario = usuario.nombre,
                             correoUsuario = usuario.correo,
+                            rolUsuario = usuario.rol.etiqueta,
+                            mensajeExito = estadoAuth.mensajeExito,
+                            editarPerfil = {
+                                authViewModel.limpiarMensaje()
+                                navController.navigate("editar-perfil")
+                            },
                             volver = {
                                 navController.popBackStack()
                             },
@@ -627,7 +677,7 @@ fun AppNavigation() {
 
                     if (
                         usuario != null &&
-                        usuario.rol == RolUsuario.ADMINISTRADOR
+                        usuario.rol.puedeAtenderSolicitudes
                     ) {
                         AdminScreen(
                             usuario = usuario,
@@ -647,10 +697,13 @@ fun AppNavigation() {
                     }
                 }
 
-                composable("admin-prueba") {
+                composable("usuarios") {
 
-                    if (esDebug) {
-                        AdminPruebaScreen(
+                    val usuario = estadoAuth.usuario
+
+                    if (usuario != null && usuario.rol.puedeAdministrar) {
+                        UsuariosScreen(
+                            admin = usuario,
                             volver = {
                                 navController.popBackStack()
                             }

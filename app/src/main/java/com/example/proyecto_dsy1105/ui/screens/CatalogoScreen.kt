@@ -10,13 +10,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.proyecto_dsy1105.model.RolUsuario
+import com.example.proyecto_dsy1105.ui.components.SeccionContenido
 import com.example.proyecto_dsy1105.ui.theme.NegroPrincipal
 import com.example.proyecto_dsy1105.ui.theme.RojoPrincipal
+import com.example.proyecto_dsy1105.viewmodel.CatalogoViewModel
 
 @Composable
 fun CatalogoScreen(
     volver: () -> Unit,
-    irContacto: () -> Unit
+    irContacto: () -> Unit,
+    rol: RolUsuario?,
+    catalogoViewModel: CatalogoViewModel = viewModel()
 ) {
     Column(
         modifier = Modifier
@@ -66,34 +72,12 @@ fun CatalogoScreen(
         )
 
         Text(
-            text = "Categorías demostrativas",
+            text = "Productos y servicios demostrativos",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        CatalogoCard(
-            categoria = "PRODUCTOS",
-            titulo = "Productos con impacto social",
-            descripcion = "Iniciativas de producción y comercialización " +
-                    "vinculadas a Alba Lab.",
-            detalle = "Consulta la disponibilidad y características."
-        )
-
-        CatalogoCard(
-            categoria = "SERVICIOS",
-            titulo = "Servicios y capacitaciones",
-            descripcion = "Alternativas de formación y servicios " +
-                    "relacionados con las iniciativas de inclusión.",
-            detalle = "Solicita información sobre las actividades."
-        )
-
-        CatalogoCard(
-            categoria = "EMPRESAS",
-            titulo = "Iniciativas empresariales",
-            descripcion = "Oportunidades de vinculación y responsabilidad " +
-                    "social empresarial con CORPALIV.",
-            detalle = "Conoce las posibilidades de colaboración."
-        )
+        SeccionContenido(catalogoViewModel, rol)
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -143,55 +127,5 @@ fun CatalogoScreen(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-    }
-}
-
-@Composable
-private fun CatalogoCard(
-    categoria: String,
-    titulo: String,
-    descripcion: String,
-    detalle: String
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 3.dp
-        ),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = categoria,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = RojoPrincipal
-            )
-
-            Text(
-                text = titulo,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
-
-            Text(
-                text = descripcion,
-                style = MaterialTheme.typography.bodyMedium
-            )
-
-            HorizontalDivider()
-
-            Text(
-                text = detalle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
     }
 }

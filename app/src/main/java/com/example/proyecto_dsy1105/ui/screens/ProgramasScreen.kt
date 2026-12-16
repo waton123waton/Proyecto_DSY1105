@@ -10,13 +10,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.proyecto_dsy1105.model.RolUsuario
+import com.example.proyecto_dsy1105.ui.components.SeccionContenido
 import com.example.proyecto_dsy1105.ui.theme.NegroPrincipal
 import com.example.proyecto_dsy1105.ui.theme.RojoPrincipal
+import com.example.proyecto_dsy1105.viewmodel.ProgramasViewModel
 
 @Composable
 fun ProgramasScreen(
     volver: () -> Unit,
-    irContacto: () -> Unit
+    irContacto: () -> Unit,
+    rol: RolUsuario?,
+    programasViewModel: ProgramasViewModel = viewModel()
 ) {
     Column(
         modifier = Modifier
@@ -65,29 +71,7 @@ fun ProgramasScreen(
             fontWeight = FontWeight.Bold
         )
 
-        ProgramaCard(
-            numero = "01",
-            titulo = "Formación y preparación laboral",
-            descripcion = "Iniciativas orientadas al desarrollo " +
-                    "de habilidades, la autonomía y la " +
-                    "preparación para el empleo."
-        )
-
-        ProgramaCard(
-            numero = "02",
-            titulo = "Red Sociolaboral Alba Lab",
-            descripcion = "Promueve oportunidades de participación, " +
-                    "producción y comercialización de productos " +
-                    "con impacto social."
-        )
-
-        ProgramaCard(
-            numero = "03",
-            titulo = "Vinculación con empresas",
-            descripcion = "Fomenta iniciativas de colaboración " +
-                    "con empresas, familias y donantes para " +
-                    "fortalecer la inclusión."
-        )
+        SeccionContenido(programasViewModel, rol)
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -133,47 +117,5 @@ fun ProgramasScreen(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-    }
-}
-
-@Composable
-private fun ProgramaCard(
-    numero: String,
-    titulo: String,
-    descripcion: String
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 3.dp
-        ),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = numero,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = RojoPrincipal
-            )
-
-            Text(
-                text = titulo,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
-
-            Text(
-                text = descripcion,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
     }
 }

@@ -10,13 +10,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.proyecto_dsy1105.model.RolUsuario
+import com.example.proyecto_dsy1105.ui.components.SeccionContenido
 import com.example.proyecto_dsy1105.ui.theme.NegroPrincipal
 import com.example.proyecto_dsy1105.ui.theme.RojoPrincipal
+import com.example.proyecto_dsy1105.viewmodel.ImpactoViewModel
 
 @Composable
 fun ImpactoScreen(
     volver: () -> Unit,
-    irColaboraciones: () -> Unit
+    irColaboraciones: () -> Unit,
+    rol: RolUsuario?,
+    impactoViewModel: ImpactoViewModel = viewModel()
 ) {
     Column(
         modifier = Modifier
@@ -92,20 +98,7 @@ fun ImpactoScreen(
             fontWeight = FontWeight.Bold
         )
 
-        IndicadorCard(
-            titulo = "Personas beneficiadas",
-            valor = "Por confirmar"
-        )
-
-        IndicadorCard(
-            titulo = "Programas desarrollados",
-            valor = "Por confirmar"
-        )
-
-        IndicadorCard(
-            titulo = "Alianzas empresariales",
-            valor = "Por confirmar"
-        )
+        SeccionContenido(impactoViewModel, rol)
 
         Text(
             text = "Los indicadores se actualizarán cuando " +
@@ -205,40 +198,6 @@ private fun ImpactoCard(
                 text = descripcion,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun IndicadorCard(
-    titulo: String,
-    valor: String
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = titulo,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f)
-            )
-
-            Text(
-                text = valor,
-                style = MaterialTheme.typography.labelLarge,
-                color = RojoPrincipal,
-                fontWeight = FontWeight.Bold
             )
         }
     }

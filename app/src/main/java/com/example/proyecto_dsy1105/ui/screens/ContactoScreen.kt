@@ -340,7 +340,7 @@ fun ContactoScreen(
                 // BOTÓN ENVIAR
 
                 Button(
-                    onClick = {
+                    onClick = accionConRedLocal(contactoViewModel::informarPermisoRedDenegado) {
 
                         contactoViewModel.enviarSolicitud(
                             nombre = nombre,
@@ -388,9 +388,8 @@ fun ContactoScreen(
 
         Text(
             text = "Versión académica. Utiliza solamente datos " +
-                    "ficticios. Las solicitudes se guardan " +
-                    "localmente en este dispositivo y no " +
-                    "se envían a un servidor.",
+                    "ficticios. Las solicitudes se envían al " +
+                    "servidor de CORPALIV (ms-vinculacion).",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -425,9 +424,8 @@ fun ContactoScreen(
             },
             text = {
                 Text(
-                    "Tu solicitud se guardó correctamente " +
-                            "en el dispositivo. Podrá consultarse " +
-                            "desde el panel de administración."
+                    "Tu solicitud se envió correctamente. " +
+                            "El equipo de CORPALIV podrá revisarla."
                 )
             },
             confirmButton = {

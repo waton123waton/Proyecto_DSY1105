@@ -1,8 +1,16 @@
 package com.example.proyecto_dsy1105.model
 
-enum class RolUsuario {
-    USUARIO,
-    ADMINISTRADOR
+/** Roles de ms-usuarios. Cada rol declara lo que puede hacer dentro de la app. */
+enum class RolUsuario(
+    val etiqueta: String,
+    val puedeAtenderSolicitudes: Boolean,
+    val puedeGestionarContenido: Boolean,
+    val puedeAdministrar: Boolean
+) {
+    USUARIO("Usuario", false, false, false),
+    VOLUNTARIO("Voluntario", true, false, false),
+    COORDINADOR("Coordinador", true, true, false),
+    ADMINISTRADOR("Administrador", true, true, true)
 }
 
 data class Usuario(

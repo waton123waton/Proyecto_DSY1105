@@ -7,9 +7,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.proyecto_dsy1105.network.ClienteFeriados
 import com.example.proyecto_dsy1105.network.FeriadoApi
+import com.example.proyecto_dsy1105.network.Resultado
+import com.example.proyecto_dsy1105.network.ServicioFeriadosApi
+import com.example.proyecto_dsy1105.network.conectar
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import retrofit2.HttpException
 import java.time.LocalDate
 
 data class EstadoFeriados(
@@ -18,7 +23,10 @@ data class EstadoFeriados(
     val error: String? = null
 )
 
-class FeriadosViewModel : ViewModel() {
+class FeriadosViewModel(
+    private val servicio: ServicioFeriadosApi = ClienteFeriados.servicio,
+    private val io: CoroutineDispatcher = Dispatchers.IO
+) : ViewModel() {
     var estado by mutableStateOf(EstadoFeriados())
         private set
 
@@ -31,31 +39,33 @@ class FeriadosViewModel : ViewModel() {
 
         estado = EstadoFeriados(cargando = true)
         viewModelScope.launch {
-            try {
-                val proximos = withContext(Dispatchers.IO) {
-                    val hoy = LocalDate.now()
-                    var resultados = consultar(hoy.year)
-                        .filter { LocalDate.parse(it.date) >= hoy }
-
-                    if (resultados.isEmpty()) {
-                        resultados = consultar(hoy.year + 1)
-                    }
-                    resultados.sortedBy { it.date }.take(5)
-                }
-                estado = EstadoFeriados(feriados = proximos)
-            } catch (error: Exception) {
-                estado = EstadoFeriados(
-                    error = "No se pudieron consultar los feriados. Comprueba Internet."
-                )
+            val resultado = withContext(io) { conectar { proximosFeriados() } }
+            estado = when (resultado) {
+                is Resultado.Exito -> EstadoFeriados(feriados = resultado.dato)
+                is Resultado.Error -> EstadoFeriados(error = resultado.mensaje)
             }
         }
     }
 
-    private fun consultar(year: Int): List<FeriadoApi> {
-        val respuesta = ClienteFeriados.servicio.obtenerFeriados(year).execute()
-        if (!respuesta.isSuccessful) {
-            throw IllegalStateException("Error HTTP: ${respuesta.code()}")
+    /** Los próximos cinco. Si este año quedan menos, completa con los del año siguiente. */
+    private fun proximosFeriados(): List<FeriadoApi> {
+        val hoy = LocalDate.now()
+        var resultados = consultar(hoy.year)
+            .filter { LocalDate.parse(it.date) >= hoy }
+
+        if (resultados.size < CANTIDAD) {
+            resultados = resultados + consultar(hoy.year + 1)
         }
+        return resultados.sortedBy { it.date }.take(CANTIDAD)
+    }
+
+    private fun consultar(year: Int): List<FeriadoApi> {
+        val respuesta = servicio.obtenerFeriados(year).execute()
+        if (!respuesta.isSuccessful) throw HttpException(respuesta)
         return respuesta.body().orEmpty()
+    }
+
+    private companion object {
+        const val CANTIDAD = 5
     }
 }

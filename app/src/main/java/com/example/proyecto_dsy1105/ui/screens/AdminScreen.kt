@@ -18,9 +18,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.proyecto_dsy1105.model.RolUsuario
 import com.example.proyecto_dsy1105.model.SolicitudContacto
 import com.example.proyecto_dsy1105.model.Usuario
+import com.example.proyecto_dsy1105.ui.components.DialogoEliminar
 import com.example.proyecto_dsy1105.ui.theme.NegroPrincipal
 import com.example.proyecto_dsy1105.ui.theme.RojoClaro
 import com.example.proyecto_dsy1105.ui.theme.RojoPrincipal
@@ -38,18 +38,17 @@ fun AdminScreen(
 
     val estado by adminViewModel.uiState.collectAsState()
 
-    val esAdministrador =
-        usuario.rol == RolUsuario.ADMINISTRADOR
+    val tieneAcceso = usuario.rol.puedeAtenderSolicitudes
 
     LaunchedEffect(usuario.id, usuario.rol) {
-        if (esAdministrador) {
+        if (tieneAcceso) {
             adminViewModel.cargarSolicitudes(usuario)
         } else {
             adminViewModel.limpiarDatos()
         }
     }
 
-    if (!esAdministrador) {
+    if (!tieneAcceso) {
 
         Column(
             modifier = Modifier
@@ -69,7 +68,7 @@ fun AdminScreen(
 
             Text(
                 text = "Esta sección está disponible " +
-                        "únicamente para administradores."
+                        "únicamente para el equipo de CORPALIV."
             )
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -121,14 +120,14 @@ fun AdminScreen(
                     )
 
                     Text(
-                        text = "Panel de administración",
+                        text = "Solicitudes de contacto",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
 
                     Text(
-                        text = "Bienvenido, ${usuario.nombre}",
+                        text = "${usuario.nombre} · ${usuario.rol.etiqueta}",
                         color = Color.White
                     )
 
@@ -254,6 +253,11 @@ fun AdminScreen(
                         id = solicitud.id,
                         nuevoEstado = nuevoEstado
                     )
+                },
+                eliminar = if (usuario.rol.puedeAdministrar) {
+                    { adminViewModel.eliminarSolicitud(usuario, solicitud.id) }
+                } else {
+                    null
                 }
             )
         }
@@ -282,8 +286,24 @@ fun AdminScreen(
 private fun SolicitudAdminCard(
     solicitud: SolicitudContacto,
     habilitado: Boolean,
-    cambiarEstado: (String) -> Unit
+    cambiarEstado: (String) -> Unit,
+    eliminar: (() -> Unit)?
 ) {
+
+    var confirmarEliminacion by remember(solicitud.id) {
+        mutableStateOf(false)
+    }
+
+    if (confirmarEliminacion && eliminar != null) {
+        DialogoEliminar(
+            texto = "¿Eliminar la solicitud de ${solicitud.nombre}?",
+            cancelar = { confirmarEliminacion = false },
+            confirmar = {
+                confirmarEliminacion = false
+                eliminar()
+            }
+        )
+    }
 
     var menuExpandido by remember(solicitud.id) {
         mutableStateOf(false)
@@ -427,6 +447,17 @@ private fun SolicitudAdminCard(
                             }
                         )
                     }
+                }
+            }
+
+            // Solo el administrador puede eliminar solicitudes.
+            if (eliminar != null) {
+                TextButton(
+                    onClick = { confirmarEliminacion = true },
+                    enabled = habilitado,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Eliminar solicitud")
                 }
             }
         }

@@ -1,85 +1,60 @@
 package com.example.proyecto_dsy1105.viewmodel
 
-import android.app.Application
-import android.util.Log
-import android.util.Patterns
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.proyecto_dsy1105.model.Usuario
+import com.example.proyecto_dsy1105.network.Resultado
+import com.example.proyecto_dsy1105.network.conectar
+import com.example.proyecto_dsy1105.repository.ResultadoPerfil
 import com.example.proyecto_dsy1105.repository.ResultadoRegistro
+import com.example.proyecto_dsy1105.repository.SesionRepository
 import com.example.proyecto_dsy1105.repository.UsuarioRepository
-import java.io.IOException
-import java.net.ConnectException
-import java.net.SocketTimeoutException
-import java.net.UnknownServiceException
-import kotlinx.coroutines.CancellationException
+import com.example.proyecto_dsy1105.validacion.ValidadorContrasena
+import com.example.proyecto_dsy1105.validacion.ValidadorCorreo
+import com.example.proyecto_dsy1105.validacion.ValidadorRut
+import com.example.proyecto_dsy1105.validacion.ValidadorTexto
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+enum class Campo { NOMBRE, RUT, CORREO, CONTRASENA, CONFIRMACION }
+
 data class AuthUiState(
     val cargando: Boolean = false,
     val mensaje: String = "",
+    val mensajeExito: String = "",
     val usuario: Usuario? = null,
-    val registroExitoso: Boolean = false
+    val operacionExitosa: Boolean = false,
+    val errores: Map<Campo, String> = emptyMap(),
+    val restaurando: Boolean = false
 )
 
 class AuthViewModel(
-    application: Application
-) : AndroidViewModel(application) {
+    private val sesion: SesionRepository,
+    private val repository: UsuarioRepository = UsuarioRepository(),
+    private val io: CoroutineDispatcher = Dispatchers.IO
+) : ViewModel() {
 
-    private val repository = UsuarioRepository(application)
-
-    private val _uiState = MutableStateFlow(AuthUiState())
+    private val _uiState = MutableStateFlow(AuthUiState(restaurando = true))
     val uiState: StateFlow<AuthUiState> = _uiState
 
-    fun validarRut(rut: String): Boolean {
-        val limpio = rut.uppercase()
-            .replace(".", "")
-            .replace("-", "")
-            .replace(" ", "")
-
-        if (!limpio.matches(Regex("[0-9]{7,8}[0-9K]"))) {
-            return false
+    init {
+        // Recupera de Room la sesión que quedó abierta la última vez.
+        viewModelScope.launch {
+            _uiState.value = AuthUiState(usuario = withContext(io) { sesion.obtenerSesion() })
         }
-
-        val cuerpo = limpio.dropLast(1)
-        val digito = limpio.last()
-
-        var suma = 0
-        var multiplicador = 2
-
-        for (numero in cuerpo.reversed()) {
-            suma += numero.digitToInt() * multiplicador
-
-            multiplicador++
-            if (multiplicador > 7) {
-                multiplicador = 2
-            }
-        }
-
-        val resultado = 11 - (suma % 11)
-
-        val digitoCalculado = when (resultado) {
-            11 -> '0'
-            10 -> 'K'
-            else -> resultado.digitToChar()
-        }
-
-        return digito == digitoCalculado
     }
 
-    fun validarCorreo(correo: String): Boolean {
-        return Patterns.EMAIL_ADDRESS
-            .matcher(correo.trim())
-            .matches()
-    }
-
-    fun validarContrasena(contrasena: String): Boolean {
-        return contrasena.length >= 8
-    }
+    private val validadorNombre = ValidadorTexto(
+        "Debes ingresar tu nombre.", 3, "El nombre debe tener al menos 3 caracteres."
+    )
+    private val validadorRut = ValidadorRut()
+    private val validadorCorreo = ValidadorCorreo()
+    private val validadorContrasena = ValidadorContrasena()
+    private val validadorContrasenaActual = ValidadorTexto("Debes ingresar tu contraseña.", 1, "")
 
     fun registrar(
         nombre: String,
@@ -88,150 +63,155 @@ class AuthViewModel(
         contrasena: String,
         confirmarContrasena: String
     ) {
-        if (_uiState.value.cargando) return
+        val valido = validar(
+            Campo.NOMBRE to validadorNombre.validar(nombre),
+            Campo.RUT to validadorRut.validar(rut),
+            Campo.CORREO to validadorCorreo.validar(correo),
+            Campo.CONTRASENA to validadorContrasena.validar(contrasena),
+            Campo.CONFIRMACION to validarConfirmacion(contrasena, confirmarContrasena)
+        )
+        if (!valido) return
 
-        val error = when {
-            nombre.isBlank() ->
-                "Ingresa tu nombre completo."
-
-            !validarRut(rut) ->
-                "El RUT ingresado no es válido."
-
-            !validarCorreo(correo) ->
-                "Ingresa un correo electrónico válido."
-
-            !validarContrasena(contrasena) ->
-                "La contraseña debe tener al menos 8 caracteres."
-
-            contrasena != confirmarContrasena ->
-                "Las contraseñas no coinciden."
-
-            else -> null
-        }
-
-        if (error != null) {
-            _uiState.value = AuthUiState(mensaje = error)
-            return
-        }
-
-        viewModelScope.launch {
-            _uiState.value = AuthUiState(cargando = true)
-
-            try {
-                val resultado = withContext(Dispatchers.IO) {
-                    repository.registrarUsuario(
-                        nombre,
-                        rut,
-                        correo,
-                        contrasena
-                    )
-                }
-
-                val mensaje = when (resultado) {
-                    ResultadoRegistro.EXITO ->
-                        "Cuenta registrada correctamente."
-
-                    ResultadoRegistro.RUT_EXISTENTE ->
-                        "Este RUT ya está registrado."
-
-                    ResultadoRegistro.CORREO_EXISTENTE ->
-                        "Este correo ya está registrado."
-
-                    ResultadoRegistro.ERROR_GUARDADO ->
-                        "No se pudo guardar la cuenta."
-                }
-
-                _uiState.value = AuthUiState(
-                    mensaje = mensaje,
-                    registroExitoso = resultado == ResultadoRegistro.EXITO
+        ejecutar({ repository.registrarUsuario(nombre, rut, correo, contrasena) }) { resultado ->
+            when (resultado) {
+                ResultadoRegistro.EXITO -> AuthUiState(
+                    operacionExitosa = true,
+                    mensajeExito = "Cuenta registrada correctamente. Ya puedes iniciar sesión."
                 )
 
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IOException) {
-                informarErrorDeConexion(e)
-            } catch (e: Exception) {
-                _uiState.value = AuthUiState(
-                    mensaje = "Ocurrió un error al registrar la cuenta."
-                )
+                ResultadoRegistro.RUT_EXISTENTE ->
+                    errorEn(Campo.RUT, "Este RUT ya está registrado.")
+
+                ResultadoRegistro.CORREO_EXISTENTE ->
+                    errorEn(Campo.CORREO, "Este correo ya está registrado.")
+
+                ResultadoRegistro.ERROR_GUARDADO ->
+                    AuthUiState(mensaje = "No se pudo guardar la cuenta.")
             }
         }
     }
 
-    fun iniciarSesion(
-        correo: String,
-        contrasena: String
-    ) {
-        if (_uiState.value.cargando) return
+    fun iniciarSesion(correo: String, contrasena: String) {
+        val valido = validar(
+            Campo.CORREO to validadorCorreo.validar(correo),
+            Campo.CONTRASENA to validadorContrasenaActual.validar(contrasena)
+        )
+        if (!valido) return
 
-        if (!validarCorreo(correo) || contrasena.isBlank()) {
-            _uiState.value = AuthUiState(
-                mensaje = "Ingresa un correo y contraseña válidos."
-            )
-            return
+        ejecutar({
+            repository.iniciarSesion(correo, contrasena)?.also { sesion.guardarSesion(it) }
+        }) { usuario ->
+            if (usuario != null) {
+                AuthUiState(usuario = usuario)
+            } else {
+                AuthUiState(mensaje = "Correo o contraseña incorrectos.")
+            }
         }
+    }
 
-        viewModelScope.launch {
-            _uiState.value = AuthUiState(cargando = true)
+    fun recuperarContrasena(correo: String, rut: String, nueva: String, confirmar: String) {
+        val valido = validar(
+            Campo.CORREO to validadorCorreo.validar(correo),
+            Campo.RUT to validadorRut.validar(rut),
+            Campo.CONTRASENA to validadorContrasena.validar(nueva),
+            Campo.CONFIRMACION to validarConfirmacion(nueva, confirmar)
+        )
+        if (!valido) return
 
-            try {
-                val usuario = withContext(Dispatchers.IO) {
-                    repository.iniciarSesion(correo, contrasena)
-                }
-
-                _uiState.value = if (usuario != null) {
-                    AuthUiState(
-                        usuario = usuario,
-                        mensaje = "Sesión iniciada correctamente."
-                    )
-                } else {
-                    AuthUiState(
-                        mensaje = "Correo o contraseña incorrectos."
-                    )
-                }
-
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IOException) {
-                informarErrorDeConexion(e)
-            } catch (e: Exception) {
-                _uiState.value = AuthUiState(
-                    mensaje = "No se pudo iniciar sesión."
+        ejecutar({ repository.recuperarContrasena(correo, rut, nueva) }) { cambiada ->
+            if (cambiada) {
+                AuthUiState(
+                    operacionExitosa = true,
+                    mensajeExito = "Contraseña actualizada. Ya puedes iniciar sesión."
                 )
+            } else {
+                AuthUiState(mensaje = "El correo y el RUT no coinciden con una cuenta.")
+            }
+        }
+    }
+
+    fun actualizarPerfil(nombre: String, correo: String, contrasena: String) {
+        val usuario = _uiState.value.usuario ?: return
+        val valido = validar(
+            Campo.NOMBRE to validadorNombre.validar(nombre),
+            Campo.CORREO to validadorCorreo.validar(correo),
+            Campo.CONTRASENA to validadorContrasenaActual.validar(contrasena)
+        )
+        if (!valido) return
+
+        val editado = usuario.copy(nombre = nombre.trim(), correo = correo.trim().lowercase())
+        ejecutar({
+            repository.actualizarPerfil(usuario.id, editado.nombre, editado.correo, contrasena)
+                .also { if (it == ResultadoPerfil.EXITO) sesion.guardarSesion(editado) }
+        }) { resultado ->
+            when (resultado) {
+                ResultadoPerfil.EXITO -> AuthUiState(
+                    usuario = editado,
+                    operacionExitosa = true,
+                    mensajeExito = "Perfil actualizado correctamente."
+                )
+
+                ResultadoPerfil.CONTRASENA_INCORRECTA ->
+                    errorEn(Campo.CONTRASENA, "La contraseña no es correcta.")
+
+                ResultadoPerfil.CORREO_EXISTENTE ->
+                    errorEn(Campo.CORREO, "Este correo ya está registrado.")
+            }
+        }
+    }
+
+    private fun validarConfirmacion(contrasena: String, confirmacion: String): String =
+        if (contrasena == confirmacion) "" else "Las contraseñas no coinciden."
+
+    /** Publica los errores de cada campo. Devuelve true si el formulario se puede enviar. */
+    private fun validar(vararg campos: Pair<Campo, String>): Boolean {
+        if (_uiState.value.cargando) return false
+        val errores = campos.toMap().filterValues { it.isNotEmpty() }
+        _uiState.value = AuthUiState(usuario = _uiState.value.usuario, errores = errores)
+        return errores.isEmpty()
+    }
+
+    private fun errorEn(campo: Campo, mensaje: String) =
+        AuthUiState(usuario = _uiState.value.usuario, errores = mapOf(campo to mensaje))
+
+    /** Llama al repositorio fuera del hilo principal y convierte la respuesta en un estado. */
+    private fun <T> ejecutar(llamada: () -> T, alResponder: (T) -> AuthUiState) {
+        _uiState.value = _uiState.value.copy(cargando = true)
+        viewModelScope.launch {
+            val resultado = withContext(io) { conectar(llamada) }
+            _uiState.value = when (resultado) {
+                is Resultado.Exito -> alResponder(resultado.dato)
+                is Resultado.Error -> _uiState.value.copy(cargando = false, mensaje = resultado.mensaje)
             }
         }
     }
 
     fun informarPermisoRedDenegado() {
-        _uiState.value = AuthUiState(
+        _uiState.value = _uiState.value.copy(
             mensaje = "En los ajustes de esta aplicación, abre Permisos y permite el acceso a dispositivos cercanos."
         )
     }
 
-    private fun informarErrorDeConexion(error: IOException) {
-        // Registrar solo el tipo de error evita incluir datos del formulario.
-        Log.w("CORPALIV-Usuarios", "Error de red en ms-usuarios (8081): ${error.javaClass.simpleName}")
-        val mensaje = when {
-            error is UnknownServiceException && error.message.orEmpty().contains("cleartext", ignoreCase = true) ->
-                "Android bloqueó la conexión HTTP. Para la prueba local, ejecuta la variante debug."
-            error is SocketTimeoutException ->
-                "El servicio de usuarios tardó en responder. Consulta en Postman si el usuario se guardó."
-            error is ConnectException ->
-                "No se pudo abrir la conexión al puerto 8081 desde este dispositivo."
-            else ->
-                "Se interrumpió la comunicación con el servicio de usuarios (8081)."
-        }
-        _uiState.value = AuthUiState(mensaje = mensaje)
+    /** Al volver a escribir en un campo desaparecen su error y el mensaje general. */
+    fun alEditar(campo: Campo) {
+        _uiState.value = _uiState.value.copy(
+            mensaje = "",
+            mensajeExito = "",
+            errores = _uiState.value.errores - campo
+        )
+    }
+
+    /** Se llama al navegar tras un éxito: conserva el mensaje para la pantalla siguiente. */
+    fun confirmarExito() {
+        _uiState.value = _uiState.value.copy(operacionExitosa = false)
     }
 
     fun limpiarMensaje() {
-        _uiState.value = _uiState.value.copy(
-            mensaje = "",
-            registroExitoso = false
-        )
+        _uiState.value = AuthUiState(usuario = _uiState.value.usuario)
     }
 
     fun cerrarSesion() {
         _uiState.value = AuthUiState()
+        viewModelScope.launch(io) { sesion.cerrarSesion() }
     }
 }

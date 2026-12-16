@@ -2,6 +2,7 @@ package com.example.proyecto_dsy1105.network
 
 import retrofit2.Call
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
@@ -38,4 +39,13 @@ interface ServicioSolicitudesApi {
         @Path("id") id: Long,
         @Body datos: ActualizarEstadoApi
     ): Call<SolicitudRespuestaApi>
+
+    @DELETE("api/solicitudes/{id}")
+    fun eliminar(@Path("id") id: Long): Call<Void>
+}
+
+object ClienteSolicitudes {
+    val servicio: ServicioSolicitudesApi by lazy {
+        ClienteMicroservicios.crear(8080, ServicioSolicitudesApi::class.java)
+    }
 }

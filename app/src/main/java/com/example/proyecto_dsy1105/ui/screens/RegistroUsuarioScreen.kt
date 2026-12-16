@@ -3,7 +3,6 @@ package com.example.proyecto_dsy1105.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -13,18 +12,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.proyecto_dsy1105.ui.components.CampoTexto
 import com.example.proyecto_dsy1105.ui.theme.NegroPrincipal
 import com.example.proyecto_dsy1105.ui.theme.RojoPrincipal
 import com.example.proyecto_dsy1105.viewmodel.AuthViewModel
+import com.example.proyecto_dsy1105.viewmodel.Campo
 
 @Composable
 fun RegistroUsuarioScreen(
     volver: () -> Unit,
     irLogin: () -> Unit,
-    authViewModel: AuthViewModel = viewModel()
+    authViewModel: AuthViewModel
 ) {
     var nombre by rememberSaveable { mutableStateOf("") }
     var rut by rememberSaveable { mutableStateOf("") }
@@ -34,9 +33,9 @@ fun RegistroUsuarioScreen(
 
     val estado by authViewModel.uiState.collectAsState()
 
-    LaunchedEffect(estado.registroExitoso) {
-        if (estado.registroExitoso) {
-            authViewModel.limpiarMensaje()
+    LaunchedEffect(estado.operacionExitosa) {
+        if (estado.operacionExitosa) {
+            authViewModel.confirmarExito()
             irLogin()
         }
     }
@@ -92,59 +91,59 @@ fun RegistroUsuarioScreen(
                 modifier = Modifier.padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                OutlinedTextField(
-                    value = nombre,
-                    onValueChange = { nombre = it },
-                    label = { Text("Nombre completo") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = rut,
-                    onValueChange = { rut = it },
-                    label = { Text("RUT") },
-                    placeholder = { Text("12.345.678-5") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = correo,
-                    onValueChange = { correo = it },
-                    label = { Text("Correo electrónico") },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Email
-                    ),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = contrasena,
-                    onValueChange = { contrasena = it },
-                    label = { Text("Contraseña") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password
-                    ),
-                    supportingText = {
-                        Text("Mínimo 8 caracteres")
+                CampoTexto(
+                    valor = nombre,
+                    alCambiar = {
+                        nombre = it
+                        authViewModel.alEditar(Campo.NOMBRE)
                     },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    etiqueta = "Nombre completo",
+                    error = estado.errores[Campo.NOMBRE]
                 )
 
-                OutlinedTextField(
-                    value = confirmarContrasena,
-                    onValueChange = { confirmarContrasena = it },
-                    label = { Text("Confirmar contraseña") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password
-                    ),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                CampoTexto(
+                    valor = rut,
+                    alCambiar = {
+                        rut = it
+                        authViewModel.alEditar(Campo.RUT)
+                    },
+                    etiqueta = "RUT",
+                    error = estado.errores[Campo.RUT],
+                    ayuda = "Ejemplo: 12.345.678-5"
+                )
+
+                CampoTexto(
+                    valor = correo,
+                    alCambiar = {
+                        correo = it
+                        authViewModel.alEditar(Campo.CORREO)
+                    },
+                    etiqueta = "Correo electrónico",
+                    error = estado.errores[Campo.CORREO],
+                    tipoTeclado = KeyboardType.Email
+                )
+
+                CampoTexto(
+                    valor = contrasena,
+                    alCambiar = {
+                        contrasena = it
+                        authViewModel.alEditar(Campo.CONTRASENA)
+                    },
+                    etiqueta = "Contraseña",
+                    error = estado.errores[Campo.CONTRASENA],
+                    tipoTeclado = KeyboardType.Password,
+                    ayuda = "Mínimo 8 caracteres"
+                )
+
+                CampoTexto(
+                    valor = confirmarContrasena,
+                    alCambiar = {
+                        confirmarContrasena = it
+                        authViewModel.alEditar(Campo.CONFIRMACION)
+                    },
+                    etiqueta = "Confirmar contraseña",
+                    error = estado.errores[Campo.CONFIRMACION],
+                    tipoTeclado = KeyboardType.Password
                 )
 
                 if (estado.mensaje.isNotEmpty()) {

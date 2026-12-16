@@ -1,13 +1,10 @@
 package com.example.proyecto_dsy1105.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Email
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -16,19 +13,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.proyecto_dsy1105.ui.components.CampoTexto
 import com.example.proyecto_dsy1105.ui.theme.NegroPrincipal
 import com.example.proyecto_dsy1105.ui.theme.RojoPrincipal
 import com.example.proyecto_dsy1105.viewmodel.AuthViewModel
+import com.example.proyecto_dsy1105.viewmodel.Campo
 
 @Composable
 fun LoginScreen(
     volver: () -> Unit,
     irRegistro: () -> Unit,
+    irRecuperar: () -> Unit,
     irPerfil: () -> Unit,
-    authViewModel: AuthViewModel = viewModel()
+    authViewModel: AuthViewModel
 ) {
     var correo by rememberSaveable { mutableStateOf("") }
     var contrasena by rememberSaveable { mutableStateOf("") }
@@ -99,46 +97,35 @@ fun LoginScreen(
                     fontWeight = FontWeight.Bold
                 )
 
-                OutlinedTextField(
-                    value = correo,
-                    onValueChange = {
+                CampoTexto(
+                    valor = correo,
+                    alCambiar = {
                         correo = it
-                        authViewModel.limpiarMensaje()
+                        authViewModel.alEditar(Campo.CORREO)
                     },
-                    label = { Text("Correo electrónico") },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Default.Email,
-                            contentDescription = null
-                        )
-                    },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Email
-                    ),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    etiqueta = "Correo electrónico",
+                    error = estado.errores[Campo.CORREO],
+                    tipoTeclado = KeyboardType.Email
                 )
 
-                OutlinedTextField(
-                    value = contrasena,
-                    onValueChange = {
+                CampoTexto(
+                    valor = contrasena,
+                    alCambiar = {
                         contrasena = it
-                        authViewModel.limpiarMensaje()
+                        authViewModel.alEditar(Campo.CONTRASENA)
                     },
-                    label = { Text("Contraseña") },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Default.Lock,
-                            contentDescription = null
-                        )
-                    },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password
-                    ),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    etiqueta = "Contraseña",
+                    error = estado.errores[Campo.CONTRASENA],
+                    tipoTeclado = KeyboardType.Password
                 )
+
+                AnimatedVisibility(visible = estado.mensajeExito.isNotEmpty()) {
+                    Text(
+                        text = estado.mensajeExito,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
 
                 if (estado.mensaje.isNotEmpty() &&
                     estado.usuario == null
@@ -175,6 +162,16 @@ fun LoginScreen(
                     } else {
                         Text("Iniciar sesión")
                     }
+                }
+
+                TextButton(
+                    onClick = {
+                        authViewModel.limpiarMensaje()
+                        irRecuperar()
+                    },
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Text("¿Olvidaste tu contraseña?")
                 }
 
                 HorizontalDivider()

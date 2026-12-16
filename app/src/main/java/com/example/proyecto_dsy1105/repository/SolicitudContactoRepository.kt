@@ -1,42 +1,33 @@
 package com.example.proyecto_dsy1105.repository
 
-import android.content.Context
 import com.example.proyecto_dsy1105.model.SolicitudContacto
 import com.example.proyecto_dsy1105.network.ActualizarEstadoApi
+import com.example.proyecto_dsy1105.network.ClienteSolicitudes
 import com.example.proyecto_dsy1105.network.NuevaSolicitudApi
 import com.example.proyecto_dsy1105.network.ServicioSolicitudesApi
 import com.example.proyecto_dsy1105.network.SolicitudRespuestaApi
-import retrofit2.Retrofit
-import retrofit2.converter.gson.GsonConverterFactory
+import retrofit2.HttpException
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-class SolicitudContactoRepository(context: Context) {
-
-    private val servicio = Retrofit.Builder()
-        .baseUrl("http://10.0.2.2:8080/")
-        .addConverterFactory(GsonConverterFactory.create())
-        .build()
-        .create(ServicioSolicitudesApi::class.java)
+class SolicitudContactoRepository(
+    private val servicio: ServicioSolicitudesApi = ClienteSolicitudes.servicio
+) {
 
     fun guardarSolicitud(solicitud: SolicitudContacto): Boolean {
-        return runCatching {
-            servicio.crear(
-                NuevaSolicitudApi(
-                    nombre = solicitud.nombre,
-                    correo = solicitud.correo,
-                    tipoColaboracion = solicitud.tipoColaboracion,
-                    mensaje = solicitud.mensaje
-                )
-            ).execute().isSuccessful
-        }.getOrDefault(false)
+        return servicio.crear(
+            NuevaSolicitudApi(
+                nombre = solicitud.nombre,
+                correo = solicitud.correo,
+                tipoColaboracion = solicitud.tipoColaboracion,
+                mensaje = solicitud.mensaje
+            )
+        ).execute().isSuccessful
     }
 
     fun obtenerSolicitudes(): List<SolicitudContacto> {
         val respuesta = servicio.listar().execute()
-        if (!respuesta.isSuccessful) {
-            throw IllegalStateException("Error HTTP: ${respuesta.code()}")
-        }
+        if (!respuesta.isSuccessful) throw HttpException(respuesta)
         return respuesta.body().orEmpty().map { it.aSolicitudLocal() }
             .sortedByDescending { it.fechaCreacion }
     }
@@ -46,12 +37,15 @@ class SolicitudContactoRepository(context: Context) {
             return false
         }
         val numeroId = id.toLongOrNull() ?: return false
-        return runCatching {
-            servicio.cambiarEstado(
-                numeroId,
-                ActualizarEstadoApi(nuevoEstado)
-            ).execute().isSuccessful
-        }.getOrDefault(false)
+        return servicio.cambiarEstado(
+            numeroId,
+            ActualizarEstadoApi(nuevoEstado)
+        ).execute().isSuccessful
+    }
+
+    fun eliminarSolicitud(id: String): Boolean {
+        val numeroId = id.toLongOrNull() ?: return false
+        return servicio.eliminar(numeroId).execute().isSuccessful
     }
 
     private fun SolicitudRespuestaApi.aSolicitudLocal(): SolicitudContacto {
