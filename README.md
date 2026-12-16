@@ -2,9 +2,7 @@
 
 Aplicación Android desarrollada para la asignatura **DSY1105 – Desarrollo de Aplicaciones Móviles**.
 
-La aplicación presenta información de **CORPALIV y Alba Lab**, sus programas de inclusión social y laboral, productos, impacto social y alternativas de colaboración. También incluye un sistema de cuentas local y un perfil con cámara.
-
-> **Proyecto académico:** versión demostrativa (MVP). Se deben utilizar únicamente datos ficticios para las pruebas.
+La aplicación presenta información de **CORPALIV y Alba Lab**, sus programas de inclusión social y laboral, productos, impacto social y alternativas de colaboración. Se conecta a cinco microservicios propios y a una API externa.
 
 ## Integrantes
 
@@ -13,87 +11,141 @@ La aplicación presenta información de **CORPALIV y Alba Lab**, sus programas d
 
 ## Funcionalidades
 
-- **Inicio:** presentación de CORPALIV y acceso a las secciones.
-- **Nosotros:** información de CORPALIV, Alba Lab y la Escuela Especial Jan Van Dijk.
-- **Programas:** iniciativas de formación, inclusión y vinculación laboral.
-- **Catálogo:** categorías demostrativas de productos y servicios.
-- **Impacto social:** áreas de trabajo e indicadores pendientes de datos oficiales.
-- **Colaboraciones:** información sobre donaciones, voluntariado y alianzas.
-- **Contacto:** formulario con validaciones básicas (sin envío a servidor).
-- **Registro e inicio de sesión:** cuentas locales con nombre, RUT, correo y contraseña.
-- **Perfil:** datos del usuario, cámara, selección desde galería y cierre de sesión.
-- **Fotografía:** guardado en el almacenamiento interno para conservar la imagen al volver al perfil.
+- **Inicio, Nosotros y Colaboraciones:** información de CORPALIV y Alba Lab.
+- **Programas, Catálogo e Impacto social:** contenido leído de los microservicios. Coordinadores y administradores pueden crear, editar y eliminar.
+- **Feriados:** feriados de Chile obtenidos de una API externa, en la pantalla Programas.
+- **Contacto:** formulario que envía la solicitud a un microservicio.
+- **Solicitudes recibidas:** revisión y cambio de estado según el rol.
+- **Cuentas:** registro, inicio de sesión, recuperación de contraseña y edición de perfil.
+- **Usuarios y roles:** administración de cuentas.
+- **Foto de perfil:** con cámara o galería, distinta para cada cuenta.
+- **Formularios:** cada campo muestra un ícono y un mensaje cuando hay un error.
+
+## Roles
+
+| Rol | Permisos |
+|---|---|
+| Usuario | Ver contenido, enviar solicitudes y editar su perfil |
+| Voluntario | Además, revisar solicitudes y cambiar su estado |
+| Coordinador | Además, gestionar programas, productos e indicadores |
+| Administrador | Además, eliminar solicitudes y administrar cuentas y roles |
+
+Toda cuenta nueva comienza como Usuario. `ms-usuarios` crea cuentas de demostración; sus datos están en
+`backend/ms-usuarios/src/main/java/cl/corpaliv/msusuarios/DatosDemo.java`.
+
+## Arquitectura
+
+La aplicación usa **MVVM**:
+
+`Pantalla Compose → ViewModel → Repository → Retrofit (microservicios) o Room (teléfono)`
+
+| Carpeta | Contenido |
+|---|---|
+| `ui` | Pantallas y componentes |
+| `viewmodel` | Estado de cada pantalla |
+| `validacion` | Reglas de los formularios |
+| `repository` | Acceso a los datos |
+| `network` | Servicios Retrofit y manejo de errores de red |
+| `data` | Base de datos Room y archivos de fotos |
+| `model` | Clases del negocio |
 
 ## Herramientas utilizadas
 
-- **Android Studio** y **Kotlin**.
-- **Jetpack Compose** y **Material Design 3** para la interfaz.
-- **Navigation Compose** para cambiar entre pantallas.
-- **ViewModel** para gestionar el estado de autenticación y perfil.
-- **SharedPreferences** para las cuentas de demostración y la referencia de la foto guardada.
+- **Kotlin**, **Jetpack Compose** y **Material Design 3**.
+- **Navigation Compose**, **ViewModel** y **corrutinas**.
+- **Retrofit** y **Gson** para las API.
+- **Room** para guardar la sesión y la foto de cada cuenta.
+- **JUnit**, **MockK** y **Kover** para las pruebas y su cobertura.
+- **Spring Boot**, **JPA** y **H2** en los microservicios.
+- **Docker Compose** para ejecutarlos.
 - **Git y GitHub** para el control de versiones.
 
-Las contraseñas no se guardan en texto plano: se almacena un hash derivado con **PBKDF2 y sal aleatoria**.
+Las contraseñas se guardan solo en `ms-usuarios`, como un hash. El teléfono nunca las almacena.
 
-## Recursos del dispositivo
+## Microservicios
 
-- **Cámara:** permite tomar una fotografía de perfil.
-- **Galería / selector de imágenes:** permite elegir una imagen del dispositivo.
+| Microservicio | Puerto | Ruta | Operaciones |
+|---|---|---|---|
+| `ms-vinculacion` | 8080 | `/api/solicitudes` | GET, POST, PUT, DELETE y PATCH `/{id}/estado` |
+| `ms-usuarios` | 8081 | `/api/usuarios` | GET, PUT, DELETE, POST `/registro`, `/login`, `/recuperar`, PUT `/{id}/perfil` y `/{id}/rol` |
+| `ms-catalogo` | 8082 | `/api/productos` | GET, POST, PUT, DELETE |
+| `ms-programas` | 8083 | `/api/programas` | GET, POST, PUT, DELETE |
+| `ms-impacto` | 8084 | `/api/indicadores` | GET, POST, PUT, DELETE |
+
+**API externa:** [Nager.Date](https://date.nager.at/), feriados públicos de Chile.
+
+## Recursos nativos del dispositivo
+
+- **Cámara:** toma la fotografía de perfil. Solicita el permiso al usarla.
+- **Galería:** permite elegir una imagen del dispositivo.
 
 ## Cómo ejecutar el proyecto
 
-1. Clonar este repositorio:
+Requisitos: Android Studio, Docker Desktop y un emulador.
 
+1. Clonar el repositorio:
+
+```
 git clone https://github.com/waton123waton/Proyecto_DSY1105.git
+```
 
-2. Abrir la carpeta **Proyecto_DSY1105** en Android Studio.
-3. Esperar la sincronización de **Gradle**.
-4. Seleccionar un emulador o dispositivo Android y presionar **Run**.
-5. Crear una cuenta de prueba e iniciar sesión para acceder al perfil.
+2. Abrir Docker Desktop y, en la carpeta del proyecto, iniciar los microservicios. Los puertos 8080 a 8084 deben estar libres:
 
-Para compilar desde la terminal en Windows:
+```
+docker compose up -d --build
+```
 
-.\gradlew.bat :app:assembleDebug
+3. Abrir la carpeta **Proyecto_DSY1105** en Android Studio y esperar la sincronización de **Gradle**.
+4. Seleccionar un emulador y presionar **Run**.
 
-## Pendiente / mejoras futuras
+La aplicación usa la dirección `10.0.2.2`, que representa al computador desde el emulador. En un teléfono físico los microservicios no estarán disponibles con esa dirección.
 
-- Guardar y consultar las solicitudes de contacto.
-- Completar las validaciones visuales por campo y el segundo formulario requerido por la evaluación.
-- Verificar las animaciones y los recursos nativos solicitados en la rúbrica.
-- Asociar una fotografía diferente a cada cuenta.
-- Integrar una API REST en una versión futura.
+## Pruebas unitarias
 
+```
+.\gradlew.bat :app:testDebugUnitTest
+.\gradlew.bat :app:koverHtmlReportDebug
+```
 
-## Generación e Instalación del APK Firmado
+- Resultado: **61 pruebas** y **96,2 % de cobertura de líneas** en la lógica (`model`, `network`, `repository`, `validacion` y `viewmodel`).
+- No se incluyen en la medición las pantallas Compose ni el paquete `data`, que dependen de Android.
+- Informe: `app/build/reports/kover/htmlDebug/index.html`.
 
-La aplicación cuenta con una versión de producción (`release`) compilada y firmada digitalmente mediante **APK Signature Scheme v2** (RSA 2048 bits).
+Los microservicios tienen sus propias pruebas, en la carpeta `src/test` de cada uno.
 
-## Detalles de la compilación
+## APK firmado
+
+- **APK:** [`app/release/app-release.apk`](app/release/app-release.apk)
+- **Archivo de firma:** `corpaliv.jks`
+- **Configuración:** bloque `signingConfigs` de `app/build.gradle.kts`
 - **Package Name:** `com.example.proyecto_dsy1105`
 - **Versión:** `1.0` (`versionCode: 1`)
-- **Archivo generado:** `app-release.apk`
-- **Ubicación local por defecto:** `app/build/outputs/apk/release/app-release.apk`
-- **Compatibilidad:** Android 7.0 (API 24) o superior.
+- **Compatibilidad:** Android 8.0 (API 26) o superior.
 
-## Cómo instalar el APK
-1. Descarga o copia el archivo `app-release.apk` en tu dispositivo Android (o arrástralo sobre un emulador en ejecución en Android Studio).
-2. En el dispositivo, abre el archivo desde el administrador de archivos.
-3. Si el sistema lo solicita, habilita la opción **Instalar aplicaciones de origen desconocido** y confirma la instalación.
+### Generar el APK
 
-## Nota sobre la firma digital (Keystore)
-- Por motivos de seguridad, el archivo de firma privada (`Key` / `.jks`) y sus credenciales **no se incluyen en este repositorio**.
-- Para generar una nueva compilación firmada en Android Studio:
-  1. Ir a **Build > Generate Signed App Bundle / APK...**
-  2. Seleccionar **APK** y cargar el archivo `Key` local junto con su alias y contraseña.
-  3. Elegir la variante **release** y finalizar la compilación.
+1. Copiar `keystore.properties.example` como `keystore.properties`.
+2. Completar las contraseñas y el alias. Este archivo **no se sube al repositorio**.
+3. Ejecutar:
 
-  Imagen de verificacion de firma digital
+```
+.\gradlew.bat :app:assembleRelease
+```
+
+El resultado queda en `app/build/outputs/apk/release/app-release.apk`.
+
+### Instalar el APK
+
+1. Arrastrar `app-release.apk` sobre un emulador en ejecución o copiarlo al dispositivo.
+2. Si el sistema lo solicita, habilitar **Instalar aplicaciones de origen desconocido**.
+3. Si ya está instalada una versión con otra firma, desinstalarla primero.
+
+### Evidencia de la firma
+
+Imagen de verificacion de firma digital
 
 <img width="963" height="616" alt="image" src="https://github.com/user-attachments/assets/2ec837c0-e75c-4e74-8867-158dcc419cad" />
 
 Y jks
 
 <img width="83" height="94" alt="image" src="https://github.com/user-attachments/assets/3848e3a5-9c57-4179-a6ee-b5854d049968" />
-
-
-  
