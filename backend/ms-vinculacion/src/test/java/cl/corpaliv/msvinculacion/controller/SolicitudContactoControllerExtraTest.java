@@ -97,4 +97,34 @@ class SolicitudContactoControllerExtraTest {
         assertEquals("En revisión", resultado.getEstado());
         verify(repo).save(solicitud);
     }
+
+    @Test
+    void editaUnaSolicitudSinPerderSuEstado() {
+        var repo = mock(SolicitudContactoRepository.class);
+        var solicitud = new SolicitudContacto();
+        solicitud.setEstado("Resuelta");
+        when(repo.findById(1L)).thenReturn(Optional.of(solicitud));
+        when(repo.save(any(SolicitudContacto.class))).thenAnswer(inv -> inv.getArgument(0));
+        var editada = controlador(repo).actualizar(1L,
+                datos("Ana Perez", "ana@example.com", "Donación", "Mensaje corregido"));
+        assertEquals("Mensaje corregido", editada.getMensaje());
+        assertEquals("Resuelta", editada.getEstado());
+    }
+
+    @Test
+    void eliminaUnaSolicitudExistente() {
+        var repo = mock(SolicitudContactoRepository.class);
+        var solicitud = new SolicitudContacto();
+        when(repo.findById(1L)).thenReturn(Optional.of(solicitud));
+        controlador(repo).eliminar(1L);
+        verify(repo).delete(solicitud);
+    }
+
+    @Test
+    void eliminarInexistenteRetorna404() {
+        var repo = mock(SolicitudContactoRepository.class);
+        when(repo.findById(9L)).thenReturn(Optional.empty());
+        var error = assertThrows(ResponseStatusException.class, () -> controlador(repo).eliminar(9L));
+        assertEquals(404, error.getStatusCode().value());
+    }
 }

@@ -28,6 +28,11 @@ public class Usuario {
 
     private String fotoUri;
 
+    // Las cuentas creadas antes de existir los roles quedan como USUARIO.
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private Rol rol = Rol.USUARIO;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public String getNombre() { return nombre; }
@@ -40,4 +45,6 @@ public class Usuario {
     public void setPassword(String password) { this.password = password; }
     public String getFotoUri() { return fotoUri; }
     public void setFotoUri(String fotoUri) { this.fotoUri = fotoUri; }
+    public Rol getRol() { return rol == null ? Rol.USUARIO : rol; }
+    public void setRol(Rol rol) { this.rol = rol; }
 }

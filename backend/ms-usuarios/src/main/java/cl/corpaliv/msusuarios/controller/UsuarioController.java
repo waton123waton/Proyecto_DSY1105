@@ -1,5 +1,6 @@
 package cl.corpaliv.msusuarios.controller;
 
+import cl.corpaliv.msusuarios.model.Rol;
 import cl.corpaliv.msusuarios.model.Usuario;
 import cl.corpaliv.msusuarios.repository.UsuarioRepository;
 import jakarta.validation.Valid;
@@ -61,7 +62,7 @@ public class UsuarioController {
         if (repo.findByCorreoIgnoreCase(datos.getCorreo()).filter(u -> !u.getId().equals(id)).isPresent()) {
             return conflicto("CORREO_EXISTENTE", "El correo ya se encuentra registrado");
         }
-        String rut = datos.getRut().replace(".", "").replace("-", "").replace(" ", "").toUpperCase(Locale.ROOT);
+        String rut = limpiarRut(datos.getRut());
         if (repo.contarPorRut(rut, id) > 0) {
             return conflicto("RUT_EXISTENTE", "El RUT ya se encuentra registrado");
         }
@@ -73,6 +74,8 @@ public class UsuarioController {
         var duplicado = comprobarDuplicado(usuario, null);
         if (duplicado != null) return duplicado;
         usuario.setId(null);
+        // Nadie elige su propio rol al registrarse: lo asigna un administrador.
+        usuario.setRol(Rol.USUARIO);
         usuario.setPassword(codificar(usuario.getPassword()));
         Usuario guardado = repo.save(usuario);
         return ResponseEntity.status(HttpStatus.CREATED).body(guardado);
@@ -102,6 +105,76 @@ public class UsuarioController {
             u.setFotoUri(datos.getFotoUri());
             return ResponseEntity.ok(repo.save(u));
         }).orElse(ResponseEntity.notFound().build());
+    }
+
+    // Edita los datos personales. Para confirmar la identidad exige la contraseña actual.
+    @PutMapping("/{id}/perfil")
+    public synchronized ResponseEntity<?> actualizarPerfil(@PathVariable Long id, @RequestBody Map<String, String> datos) {
+        String nombre = texto(datos, "nombre");
+        String correo = texto(datos, "correo").toLowerCase(Locale.ROOT);
+        if (nombre.length() < 3 || !correo.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+            return ResponseEntity.badRequest().body(Map.of("mensaje", "Nombre o correo no válido"));
+        }
+        return repo.findById(id).<ResponseEntity<?>>map(u -> {
+            if (!validarClave(u, datos.get("password"))) return noAutorizado("La contraseña actual no es correcta");
+            if (repo.findByCorreoIgnoreCase(correo).filter(otro -> !otro.getId().equals(id)).isPresent()) {
+                return conflicto("CORREO_EXISTENTE", "El correo ya se encuentra registrado");
+            }
+            u.setNombre(nombre);
+            u.setCorreo(correo);
+            return ResponseEntity.ok(repo.save(u));
+        }).orElse(ResponseEntity.notFound().build());
+    }
+
+    // Versión académica: sin servidor de correo, la identidad se comprueba con correo + RUT.
+    @PostMapping("/recuperar")
+    public ResponseEntity<?> recuperarClave(@RequestBody Map<String, String> datos) {
+        String nueva = datos.get("passwordNueva");
+        if (nueva == null || nueva.length() < 8) {
+            return ResponseEntity.badRequest().body(Map.of("mensaje", "La contraseña debe tener al menos 8 caracteres"));
+        }
+        return repo.findByCorreoIgnoreCase(texto(datos, "correo"))
+                .filter(u -> limpiarRut(u.getRut()).equals(limpiarRut(texto(datos, "rut"))))
+                .<ResponseEntity<?>>map(u -> {
+                    u.setPassword(codificar(nueva));
+                    repo.save(u);
+                    return ResponseEntity.noContent().build();
+                })
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
+                        .body(Map.of("mensaje", "El correo y el RUT no coinciden con una cuenta")));
+    }
+
+    // Solo un administrador, confirmando su contraseña, puede cambiar el rol de otra cuenta.
+    @PutMapping("/{id}/rol")
+    public ResponseEntity<?> cambiarRol(@PathVariable Long id, @RequestBody Map<String, String> datos) {
+        boolean autorizado = repo.findByCorreoIgnoreCase(texto(datos, "correoAdmin"))
+                .filter(a -> a.getRol() == Rol.ADMINISTRADOR)
+                .filter(a -> validarClave(a, datos.get("passwordAdmin")))
+                .isPresent();
+        if (!autorizado) return noAutorizado("Se requieren credenciales de administrador");
+        Rol rol;
+        try {
+            rol = Rol.valueOf(texto(datos, "rol"));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("mensaje", "Rol no válido"));
+        }
+        return repo.findById(id).<ResponseEntity<?>>map(u -> {
+            u.setRol(rol);
+            return ResponseEntity.ok(repo.save(u));
+        }).orElse(ResponseEntity.notFound().build());
+    }
+
+    private ResponseEntity<?> noAutorizado(String mensaje) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("mensaje", mensaje));
+    }
+
+    private static String texto(Map<String, String> datos, String campo) {
+        String valor = datos.get(campo);
+        return valor == null ? "" : valor.trim();
+    }
+
+    private static String limpiarRut(String rut) {
+        return rut.replace(".", "").replace("-", "").replace(" ", "").toUpperCase(Locale.ROOT);
     }
 
     @DeleteMapping("/{id}")
